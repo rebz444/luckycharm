@@ -1,3 +1,7 @@
 *.png
 **/__pycache__/**
 **/.DS_Store
+
+# analysis outputs now live with the data (see analysis/fig1/common.py OUTPUT_ROOT)
+results/
+figures/

@@ -19,6 +19,7 @@ dependencies:
   - pip
   - pip:
     - hmmlearn
+    - diptest
     - elephant
     - neo
     - quantities
