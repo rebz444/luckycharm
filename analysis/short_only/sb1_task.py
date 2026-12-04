@@ -109,6 +109,15 @@ def trial_landmarks(ev):
     return out.reset_index()
 
 
+# Task-program stalls: one shared implementation in the repo root (task_timing.py), also used by
+# the trial pipeline. Appended (not prepended) to sys.path so the root's utils.py can't shadow
+# another `utils` already on the path.
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if _ROOT not in sys.path:
+    sys.path.append(_ROOT)
+from task_timing import timing_lags, STALL_S   # noqa: E402,F401
+
+
 def _one_session(d):
     try:
         lm = trial_landmarks(read_events(d))

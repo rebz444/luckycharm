@@ -99,6 +99,8 @@ OUTCOME_LAB = {0: 'after omission', 1: 'after reward'}
 WINDOW_SHADE = '#efe3c2'                        # analysis-window band
 LICK = '#4d4d4d'                                # lick ticks: a marker, not a category
 CONS = '#2c6e63'                                # consumption-epoch things
+CONS_LICK = '#6fbfb0'   # consumption-lick ticks in rasters: CONS lightened, so it separates from
+                        # LICK gray by lightness at tick size (CONS itself reads as gray there)
 SHORT_AMBER = '#ffb400'                         # Short BG group color: sbS3 only
 LONG_PERI = '#9080ff'
 

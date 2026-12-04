@@ -82,12 +82,18 @@ bg_length, late) is 1.49 ± 0.05 s (1.25–1.98 s). The optimum at each mouse's 
 
 **On the slide.** RZ070 2025-01-29 (late training). Every lick aligned to cue off (−5 to +10 s),
 rows sorted by wait (shortest on top). Marks: cue on (black triangles), background licks (gray),
-decision lick (black dots), consumption licks (teal). The previous-outcome strip is on the left and
-the analysis window is shaded. Neighbouring trials' events (the previous decision lick and its
-consumption, the next cue on) are drawn too.
+decision lick (black dots), reward (blue dots on rewarded decision licks; pump onset, 15 ms after
+the lick; larger mid-blue dots), consumption licks colored by the outcome of the trial they follow
+(light blue after reward, light red after omission). The previous-outcome strip is on
+the left, and each trial's background period (cue on to cue off) is shaded light green; the analysis
+window is no longer drawn. The previous trial's decision lick, reward and consumption are drawn
+too. Each row ends at the next trial's cue on; the next trial's licks are not drawn.
 
 **Method.** The D4 fallback rule (RZ050 11-20 is not in trials_cleaned): the mouse with the median
-late median wait, then its late session closest to that median. Misses excluded (2 of 443). Previous
+late median wait, then its late session closest to that median. Misses excluded (2 of 443), and 6
+rows whose trial or neighbouring handoff had a task-program stall > 100 ms (`sb1_task.timing_lags`;
+otherwise the next cue on lands up to 1.5 s late), so 435 rows. Session numbers below use all
+completed trials. Previous
 outcome = the previous non-missed trial, the cheerios convention.
 
 **Say.** 441 trials, 30 % rewarded, median wait 1.32 s, 49 % with a background lick. Point at three
