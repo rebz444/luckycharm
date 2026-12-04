@@ -67,7 +67,9 @@ EXTRA_COLS = ['block_num', 'mean_bg_lick_phase', 'num_consumption_lick']
 #   'direction'  = binary, RELATIVE to previous wait (wait(n) > wait(n-1)).  [Bernoulli]
 #   'short_long' = binary, ABSOLUTE (wait(n) > per-mouse median).            [Bernoulli]
 #   'logwait'    = continuous z-scored log(wait) — the full magnitude.       [Gaussian]
-TARGET = 'short_long'
+# From the environment (default unchanged) so joblib workers, which re-import this module, agree.
+# The thesis "K = 3 in N mice" count is the logwait run: GLMHMM_TARGET=logwait python task6_...
+TARGET = os.environ.get('GLMHMM_TARGET', 'short_long')
 OUT_SUFFIX = {'direction': '', 'short_long': '_shortlong', 'logwait': '_logwait'}[TARGET]
 MODEL_CLS = GaussianGLMHMM if TARGET == 'logwait' else BernoulliGLMHMM
 
@@ -454,7 +456,7 @@ def plot_canonical_profile(behav_df):
 
 def main():
     trials = C.load_trials(cols=t5.PREDICTORS_PART2_COLS + EXTRA_COLS,
-                           verify_scale=False)
+                           verify_scale=False, drop_stall=False)   # build_design shifts: keep every trial
     df, _ = t5.build_design(trials, seq_keys=SEQ_KEYS)
     mice = [(m, g) for m, g in df.groupby('mouse')]
     print(f"Fitting GLM-HMM for {len(mice)} mice "

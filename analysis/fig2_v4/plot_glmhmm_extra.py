@@ -90,7 +90,7 @@ def fig_d():
         if c == order[0]:
             ax.legend(frameon=False, loc='best', fontsize=6.5)
 
-    fig.suptitle('GLM weights, K=3 — all 12 inputs, ordered by Friedman p (n = 31 mice)',
+    fig.suptitle(f"GLM weights, K=3 — all 12 inputs, ordered by Friedman p (n = {w['mouse'].nunique()} mice)",
                  fontsize=9, y=1.00, x=0.005, ha='left')
     fig.tight_layout()
     fig.savefig(FIGS / 'glmhmm_D_all_weights.png')
@@ -271,7 +271,7 @@ def fig_g(d):
     ax.set_xticks(SX); ax.set_xticklabels([SLABEL[i] for i in SX], rotation=20, ha='right')
     ax.set_yticks(SX); ax.set_yticklabels([SLABEL[i] for i in SX])
     ax.set_xlabel('state on trial n+1'); ax.set_ylabel('state on trial n')
-    ax.set_title('Transition matrix (mean across 31 mice)', loc='left')
+    ax.set_title(f'Transition matrix (mean across {len(per_mouse)} mice)', loc='left')
     fig.colorbar(im, ax=ax, fraction=0.046, label='P(transition)')
 
     ax = axes[1]

@@ -4,6 +4,7 @@ import os
 import numpy as np
 import pandas as pd
 import utils
+import task_timing
 
 with open('exp_cohort_info.json', 'r') as f:
     training_info = json.load(f)
@@ -343,8 +344,21 @@ def get_time_since_last_reward(trials, events):
     return _compute_time_since_anchor(trials, events, by_block, 'time_waited_since_last_reward')
 
 def get_previous_trial_performance(trials, rolling_windows=[5, 10]):
-    """Add lagged trial features and rolling averages."""
+    """Add lagged trial features and rolling averages, within each run (block_num).
+
+    In exp2 a session has more than one block only when it was stitched from two runs (all 270
+    multi-block sessions are; the runs are ~1-4 h apart), so lags and rolling means restart at each
+    block: the first trial of a run has no previous trial. Its previous_trial_* values are NaN (they
+    used to be 0, which read as "previous trial unrewarded"); previous_trial_miss_trial is False.
+    Elsewhere a missing previous value (e.g. first_lick of a lick-free trial) keeps the old 0 fill,
+    and rolling means keep the old 0 fill at a run's first trial.
+    """
     trials = trials.copy()
+    run = trials.groupby('block_num', sort=False) if 'block_num' in trials.columns else None
+    first_of_run = (run.cumcount() == 0) if run is not None else (np.arange(len(trials)) == 0)
+
+    def _shift(col):
+        return run[col].shift(1) if run is not None else trials[col].shift(1)
 
     # Lagged features
     lagged_columns = ['bg_drawn', 'bg_length', 'bg_repeats', 'num_bg_licks', 'first_lick', 'last_lick',
@@ -353,8 +367,12 @@ def get_previous_trial_performance(trials, rolling_windows=[5, 10]):
                       'reward', 'num_consumption_lick', 'miss_trial']
     for col in lagged_columns:
         if col in trials.columns:
-            fill_value = False if col == 'miss_trial' else 0
-            trials[f'previous_trial_{col}'] = trials[col].shift(1).fillna(fill_value)
+            if col == 'miss_trial':
+                trials[f'previous_trial_{col}'] = _shift(col).fillna(False).astype(bool)
+            else:
+                prev = _shift(col).fillna(0).astype(float)
+                prev[np.asarray(first_of_run)] = np.nan
+                trials[f'previous_trial_{col}'] = prev
 
     # Rolling averages
     rolling_metrics = ['bg_length', 'bg_repeats', 'num_bg_licks', 'first_lick', 'last_lick',
@@ -364,10 +382,21 @@ def get_previous_trial_performance(trials, rolling_windows=[5, 10]):
     for metric in rolling_metrics:
         if metric in trials.columns:
             for window in rolling_windows:
+                roll = (lambda s: s.rolling(window=window, min_periods=1).mean()
+                        .shift(1, fill_value=0))
                 trials[f'{metric}_rolling_mean_{window}'] = (
-                    trials[metric].rolling(window=window, min_periods=1).mean().shift(1, fill_value=0)
-                )
+                    run[metric].transform(roll) if run is not None else roll(trials[metric]))
     return trials
+
+
+def add_stall_flags(trials, events):
+    """Merge task-program stall flags (task_timing.stall_flags) onto the trial table:
+    lag_in_trial, handoff, stall, run_break. A trial missing from the events gets stall=False."""
+    flags = task_timing.stall_flags(events)
+    out = trials.merge(flags, on='session_trial_num', how='left')
+    out['stall'] = out['stall'].fillna(False).astype(bool)
+    out['run_break'] = out['run_break'].fillna(False).astype(bool)
+    return out
 
 def get_trial_progress(trials):
     """Add trial progress features."""
@@ -474,4 +503,4 @@ def get_trial_features(trials_analyzed, events, session_bouts=None):
     trials_with_progress = get_trial_progress(trials_with_performance)
     trials_with_streak = get_rewarded_streak(trials_with_progress)
     trials_with_block_reward_metrics = get_block_reward_metrics(trials_with_streak, events)
-    return trials_with_block_reward_metrics
+    return add_stall_flags(trials_with_block_reward_metrics, events)

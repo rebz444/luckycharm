@@ -58,7 +58,7 @@ MODELS = ['scalar', 'poisson', 'fixed']
 def load():
     cols = ['mouse', 'group', 'session', 'dir', 'block_num', 'session_trial_num',
             'good_trial', 'miss_trial', 'previous_trial_reward', CTX_COL] + list(FRAMES.values())
-    df = pd.read_csv(V.TRIALS_PATH, usecols=cols)
+    df = V.C.drop_stall_trials(V.TRIALS_PATH, cols)   # task-program stall trials out
     df['session_trial_num'] = df['session_trial_num'].astype(int)
     df = V.SESSION_SETS['last_third'](df)
     df = df[(~df['miss_trial'].astype(bool)) & (df['good_trial'].astype(bool))]

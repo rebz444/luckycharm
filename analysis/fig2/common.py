@@ -74,9 +74,28 @@ FIG2_COLS = ['mouse', 'group', 'session', 'dir',
              'time_waited', 'miss_trial', 'good_trial']
 
 
-def load_trials(cols=FIG2_COLS, verify_scale=True):
-    """Load the cleaned trial dataframe with only the columns Fig 2 needs."""
-    df = pd.read_csv(TRIALS_PATH, usecols=cols)
+def drop_stall_trials(path, cols):
+    """read_csv(path, usecols=cols) minus task-program stall trials (column `stall`, see
+    task_timing.py), when the table has the flag. Safe for scripts whose history comes from the
+    pipeline's previous_trial_* columns, or that pair n with n+1 only when session_trial_num is
+    consecutive (a dropped trial breaks the pair). Not for code that builds lags by shifting."""
+    have = pd.read_csv(path, nrows=0).columns
+    use = list(dict.fromkeys(list(cols) + (['stall'] if 'stall' in have else [])))
+    df = pd.read_csv(path, usecols=use)
+    if 'stall' in df.columns:
+        st = df['stall'].astype(bool)
+        print(f"[stall] dropped {int(st.sum()):,} task-program stall trials ({st.mean():.2%})")
+        df = df.loc[~st].drop(columns='stall').reset_index(drop=True)
+    return df
+
+
+def load_trials(cols=FIG2_COLS, verify_scale=True, drop_stall=True):
+    """Load the cleaned trial dataframe with only the columns Fig 2 needs. Stall trials are dropped
+    unless drop_stall=False, which the GLM-HMM scripts use: build_design makes lags by shifting
+    within each sequence, so dropping rows would break sequences, and the shipped labels were fit
+    with every trial."""
+    df = (drop_stall_trials(TRIALS_PATH, cols) if drop_stall
+          else pd.read_csv(TRIALS_PATH, usecols=list(cols)))
     if verify_scale:
         print(f"[load_trials] {len(df):,} trials, {df['mouse'].nunique()} mice, "
               f"sessions {df['session'].min()}-{df['session'].max()}, "

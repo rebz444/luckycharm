@@ -89,7 +89,10 @@ def empirical_waits(trials, opt_tab):
     trials = C.late_sessions(trials)
     session_note = "late sessions (last 1/3 per mouse)"
 
-    # include miss trials at the 60 s cap (time_waited already = 60.0 for misses)
+    # completed trials only (misses excluded), the same mean wait as group_difference.py: the
+    # rate optimum is compared with the arithmetic mean of the waits the mouse made; a miss is a
+    # 60 s timeout, not a wait (until 2026-11-16 misses were counted at the 60 s cap)
+    trials = trials.loc[~trials['miss_trial'].astype(bool)]
     per_mouse = (trials.groupby(['group', 'mouse'])['time_waited']
                  .mean().reset_index())
 

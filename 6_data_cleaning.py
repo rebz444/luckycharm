@@ -59,6 +59,34 @@ trials_training = trials_training[trials_training['session'] <= SESSION_CAP].res
 print(f"After session cap (<= {SESSION_CAP}): {len(sessions_training)} sessions, {len(trials_training)} trials")
 
 # =============================================================================
+# Filter: end-of-run disengagement misses (2026-11-16)
+# =============================================================================
+# The task ends a run after MAX_MISSED consecutive misses (no lick in the 60 s wait): the mouse has
+# disengaged, so those misses are excluded entirely. session_processing_helper.modify_total_trial
+# already drops them (and their time) when the session's ending code is 'miss', but not when the code
+# is missing (early 2024 sessions, some under a 10-miss rule) or for the first run of a stitched
+# session. Here: drop any run (block) that ends in >= MAX_MISSED consecutive misses, and take that
+# time out of session_time. Mid-session misses stay in the table: they count for miss rate,
+# fraction rewarded and reward rate, but never as 60 s waits (wait statistics exclude misses).
+MAX_MISSED = 5
+_srt = trials_training.sort_values(['dir', 'block_num', 'session_trial_num'])
+_keys = [_srt['dir'], _srt['block_num']]
+_miss = _srt['miss_trial'].astype(bool)
+_tail = _miss.groupby(_keys).transform(lambda m: m[::-1].cumprod()[::-1].astype(bool))
+_end_miss = (_tail & (_tail.groupby(_keys).transform('sum') >= MAX_MISSED)).reindex(trials_training.index)
+_run = trials_training.groupby(['dir', 'block_num'])
+_run_end, _run_start = _run['end_time'].max(), _run['start_time'].min()
+_kept_end = trials_training.loc[~_end_miss].groupby(['dir', 'block_num'])['end_time'].max()
+_removed_s = (_run_end - _kept_end.reindex(_run_end.index).fillna(_run_start)).groupby(level='dir').sum()
+sessions_training['session_time'] = (sessions_training['session_time']
+                                     - sessions_training['dir'].map(_removed_s).fillna(0.0))
+print(f"Dropped {int(_end_miss.sum()):,} end-of-run disengagement misses (runs ending in >= "
+      f"{MAX_MISSED} consecutive misses) in {trials_training.loc[_end_miss, 'dir'].nunique()} sessions "
+      f"not trimmed upstream; {(_removed_s > 0).sum()} sessions lose {_removed_s[_removed_s > 0].median() / 60:.1f} "
+      f"min (median) of session time")
+trials_training = trials_training.loc[~_end_miss].reset_index(drop=True)
+
+# =============================================================================
 # Group summary
 # =============================================================================
 
@@ -87,8 +115,12 @@ mouse_tw = (
     .rename(columns={'time_waited': 'mean_tw'})
 )
 
+# REPORT ONLY since 2026-11-16: no mouse is dropped. The rule used to remove RZ038 (Long) and
+# RZ049 (Short), both recorded neurally. Their medians are typical; their means are high from a
+# slow tail and more misses, and Short vs Long stays significant with them (mean wait, misses
+# excluded, last third: p = 3.7e-4 with 33 mice vs 9.2e-5 with 31).
 outlier_mice = []
-print("\n=== Outlier Detection (group-wise IQR, 1.5x) ===")
+print("\n=== Outlier Detection (group-wise IQR, 1.5x) -- reported, NOT excluded ===")
 for group, grp in mouse_tw.groupby('group'):
     q1, q3 = grp['mean_tw'].quantile([0.25, 0.75])
     iqr = q3 - q1
@@ -98,12 +130,12 @@ for group, grp in mouse_tw.groupby('group'):
         print(f"  Outlier: {row['mouse']} ({GROUP_LABELS.get(group, group)}) mean_tw={row['mean_tw']:.2f}s")
         outlier_mice.append(row['mouse'])
 
-print(f"\nExcluding {len(outlier_mice)} outlier mice: {sorted(outlier_mice)}")
+print(f"\nIQR outliers (kept): {sorted(outlier_mice)}")
+if 'stall' in trials_training.columns:
+    print(f"Task-program stall trials flagged (kept in the table; analyses drop them as outcomes): "
+          f"{int(trials_training['stall'].sum()):,} ({trials_training['stall'].mean():.2%})")
 
-sessions_training = sessions_training[~sessions_training['mouse'].isin(outlier_mice)].reset_index(drop=True)
-trials_training = trials_training[~trials_training['mouse'].isin(outlier_mice)].reset_index(drop=True)
-
-print("\n=== Group Summary (after outlier removal) ===")
+print("\n=== Group Summary ===")
 _session_tw, _trial_tw = {}, {}
 for group in sorted(sessions_training['group'].unique()):
     s = sessions_training[sessions_training['group'] == group]

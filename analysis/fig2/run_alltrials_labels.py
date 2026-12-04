@@ -10,9 +10,15 @@ order the two states by mean wait → mode 0 = reactive (short), 1 = timed (long
 refit from N_SEEDS random inits to report reproducibility (ARI). Outputs per-trial mode
 labels keyed by mouse/dir/block_num/session_trial_num for joining to the neural data.
 
-Run:  python analysis/fig2/run_alltrials_labels.py
+Run:  python analysis/fig2/run_alltrials_labels.py                 # all cohort mice, K=3
+      GLMHMM_K=2 python analysis/fig2/run_alltrials_labels.py      # K=2 labels
+Add mice to the existing outputs without refitting the others (each mouse is fit on its own, with
+fixed seeds, so this equals a full rerun for those mice). --check refits one already-labeled mouse
+and refuses to write unless its labels come out identical to the saved ones:
+      python analysis/fig2/run_alltrials_labels.py --mice RZ038 RZ049 --check RZ074 --append
 """
 
+import argparse
 import os
 
 import numpy as np
@@ -30,7 +36,9 @@ ANALYZED = os.path.join(C.DATA_FOLDER, 'trials_training_analyzed.csv')
 LOAD_COLS = ['mouse', 'group', 'dir', 'session', 'session_trial_num', 'block_num',
              'time_waited', 'reward', 'miss_trial', 'bg_length', 'bg_repeats',
              'num_bg_licks', 'num_consumption_lick', 'mean_bg_lick_phase']
-K = 3                                                   # 2 = reactive/timed; 3 = +engaged
+# 2 = reactive/timed; 3 = +engaged. From the environment so joblib workers (which re-import this
+# module) see the same K as the parent.
+K = int(os.environ.get('GLMHMM_K', '3'))
 SUFFIX = f'k{K}'
 MODE_NAMES = {2: ['reactive', 'timed'],
               3: ['reactive', 'engaged', 'timed']}[K]    # ordered by wait (0=shortest)
@@ -39,10 +47,14 @@ LABEL_KW = dict(n_restarts=3, max_iter=100, tol=1e-4)   # best fit -> the shippe
 ARI_KW = dict(n_restarts=1, max_iter=90, tol=1e-4)      # strict reproducibility
 
 
-def load_uncapped_cohort():
-    cohort = pd.read_csv(C.TRIALS_PATH, usecols=['mouse'])['mouse'].unique()  # the 31 cleaned mice
+def load_uncapped_cohort(mice=None):
+    """The cleaned-cohort mice (or an explicit list), all sessions."""
+    cohort = (pd.read_csv(C.TRIALS_PATH, usecols=['mouse'])['mouse'].unique()
+              if mice is None else np.asarray(mice))
     df = pd.read_csv(ANALYZED, usecols=LOAD_COLS)
     df = df[df['mouse'].isin(cohort)].reset_index(drop=True)
+    missing = set(cohort) - set(df['mouse'])
+    assert not missing, f'not in {ANALYZED}: {sorted(missing)}'
     print(f"[load] cohort {len(cohort)} mice | uncapped: {len(df):,} trials, "
           f"sessions {df['session'].min()}-{df['session'].max()} "
           f"(capped data was 0-70)")
@@ -100,25 +112,62 @@ def fit_and_label(mouse, mdf):
     return {'labels': labels, 'behav': behav, 'sel': sel, 'weights': weights}
 
 
-def main():
-    trials = load_uncapped_cohort()
+def _check_reproduces(mouse, new_labels, saved_path):
+    """True if a refit of an already-labeled mouse matches the saved labels exactly."""
+    key = ['mouse', 'dir', 'block_num', 'session_trial_num']
+    pcols = [f'p_{n}' for n in MODE_NAMES]
+    old = pd.read_csv(saved_path)
+    old = old[old['mouse'] == mouse]
+    new = new_labels[new_labels['mouse'] == mouse]
+    m = old.merge(new, on=key, suffixes=('_old', '_new'))
+    same_rows = len(m) == len(old) == len(new)
+    same_mode = same_rows and bool((m['mode_old'] == m['mode_new']).all())
+    max_dp = max(float((m[f'{c}_old'] - m[f'{c}_new']).abs().max()) for c in pcols) if len(m) else np.nan
+    print(f"\n[check] {mouse}: rows saved {len(old):,} / refit {len(new):,} / matched {len(m):,}; "
+          f"modes identical {same_mode}; max |posterior diff| {max_dp:.2e}")
+    return same_mode and max_dp < 1e-6
+
+
+def main(mice=None, check=None, append=False):
+    if mice is not None and not append:
+        raise SystemExit('--mice without --append would overwrite the full outputs with a subset')
+    fit_mice = None if mice is None else list(mice) + ([check] if check else [])
+    trials = load_uncapped_cohort(fit_mice)
     df, _ = t5.build_design(trials, seq_keys=t6.SEQ_KEYS)
-    mice = list(df.groupby('mouse'))
-    n_jobs = max(1, (os.cpu_count() or 4) - 2)
-    print(f"Labeling {len(mice)} mice (K={K} logwait, all sessions)...")
+    groups = list(df.groupby('mouse'))
+    n_jobs = max(1, min(len(groups), (os.cpu_count() or 4) - 2))
+    print(f"Labeling {len(groups)} mice (K={K} logwait, all sessions)...")
     res = [r for r in Parallel(n_jobs=n_jobs, verbose=5)(
-        delayed(fit_and_label)(m, mdf) for m, mdf in mice) if r is not None]
+        delayed(fit_and_label)(m, mdf) for m, mdf in groups) if r is not None]
 
     labels = pd.concat([r['labels'] for r in res], ignore_index=True)
     behav = pd.DataFrame([b for r in res for b in r['behav']])
     sel = pd.DataFrame([r['sel'] for r in res])
     weights = pd.DataFrame([w for r in res for w in r['weights']])
     lab_path = os.path.join(C.RESULTS_DIR, f'trial_modes_{SUFFIX}_alltrials.csv')
-    labels.to_csv(lab_path, index=False)
-    behav.to_csv(os.path.join(C.RESULTS_DIR, f'{SUFFIX}_alltrials_behavior.csv'), index=False)
-    sel.to_csv(os.path.join(C.RESULTS_DIR, f'{SUFFIX}_alltrials_stability.csv'), index=False)
-    weights.to_csv(os.path.join(C.RESULTS_DIR, f'{SUFFIX}_alltrials_weights.csv'), index=False)
-    print(f"\nSaved {lab_path} ({len(labels):,} labeled trials; modes {MODE_NAMES})")
+    out = {lab_path: labels,
+           os.path.join(C.RESULTS_DIR, f'{SUFFIX}_alltrials_behavior.csv'): behav,
+           os.path.join(C.RESULTS_DIR, f'{SUFFIX}_alltrials_stability.csv'): sel,
+           os.path.join(C.RESULTS_DIR, f'{SUFFIX}_alltrials_weights.csv'): weights}
+
+    if check:
+        if not _check_reproduces(check, labels, lab_path):
+            raise SystemExit('[check] refit does not reproduce the saved labels: nothing written. '
+                             'The code or trials_training_analyzed.csv changed since they were made; '
+                             'rerun all mice instead of appending.')
+        out = {p: d[d['mouse'] != check] for p, d in out.items()}
+    if append:
+        for p, d in list(out.items()):
+            old = pd.read_csv(p)
+            out[p] = pd.concat([old[~old['mouse'].isin(d['mouse'].unique())], d],
+                               ignore_index=True)
+    for p, d in out.items():
+        d.to_csv(p, index=False)
+    labels = out[lab_path]
+    sel = out[os.path.join(C.RESULTS_DIR, f'{SUFFIX}_alltrials_stability.csv')]
+    behav = out[os.path.join(C.RESULTS_DIR, f'{SUFFIX}_alltrials_behavior.csv')]
+    print(f"\nSaved {lab_path} ({len(labels):,} labeled trials, {labels['mouse'].nunique()} mice; "
+          f"modes {MODE_NAMES})")
 
     print("\n=== reproducibility (ARI) — ALL sessions vs the capped run (Short 0.66 / Long 0.60) ===")
     for g in C.GROUP_ORDER:
@@ -139,4 +188,11 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--mice', nargs='+', help='fit only these mice (default: the cleaned cohort)')
+    ap.add_argument('--check', help='an already-labeled mouse to refit; abort unless identical')
+    ap.add_argument('--append', action='store_true',
+                    help='merge into the existing outputs (replacing these mice) instead of '
+                         'overwriting them')
+    a = ap.parse_args()
+    main(mice=a.mice, check=a.check, append=a.append)

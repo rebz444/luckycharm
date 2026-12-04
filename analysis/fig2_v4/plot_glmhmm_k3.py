@@ -279,7 +279,7 @@ def fig_c():
     fig.savefig(FIGS / 'glmhmm_C_state_weights.png')
     plt.close(fig)
 
-    print('\n[C] per-state weights (all 31 mice, mean)')
+    print(f"\n[C] per-state weights (all {w['mouse'].nunique()} mice, mean)")
     for col in [p[0] for p in PANELS] + ['hist_norm']:
         p = w.pivot(index='mouse', columns='mode', values=col).dropna()
         fr = stats.friedmanchisquare(p[0], p[1], p[2])

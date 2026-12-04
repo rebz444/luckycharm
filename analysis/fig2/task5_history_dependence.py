@@ -355,14 +355,14 @@ def plot_predictive(per_mouse):
 
 def main():
     # Part 1
-    trials_p1 = C.load_trials(cols=PREDICTORS_PART1_COLS, verify_scale=False)
+    trials_p1 = C.load_trials(cols=PREDICTORS_PART1_COLS, verify_scale=False, drop_stall=False)
     p1_mouse, p1_summ = run_r2m_asymmetry(trials_p1)
     p1_mouse.to_csv(os.path.join(C.RESULTS_DIR, 'task5_r2m_asymmetry_per_mouse.csv'), index=False)
     p1_summ.to_csv(os.path.join(C.RESULTS_DIR, 'task5_r2m_asymmetry_summary.csv'), index=False)
     plot_r2m_asymmetry(p1_mouse)
 
     # Part 2
-    trials_p2 = C.load_trials(cols=PREDICTORS_PART2_COLS, verify_scale=False)
+    trials_p2 = C.load_trials(cols=PREDICTORS_PART2_COLS, verify_scale=False, drop_stall=False)
     p2_mouse, p2_summ = run_predictive_model(trials_p2)
     p2_mouse.to_csv(os.path.join(C.RESULTS_DIR, 'task5_model_per_mouse.csv'), index=False)
     p2_summ.to_csv(os.path.join(C.RESULTS_DIR, 'task5_model_summary.csv'), index=False)

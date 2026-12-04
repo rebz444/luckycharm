@@ -101,9 +101,24 @@ FIG1_COLS = ['mouse', 'group', 'dir', 'session', 'time_waited',
              'reward', 'miss_trial', 'bg_repeats', 'num_bg_licks']
 
 
+def drop_stall_trials(path, cols):
+    """read_csv(path, usecols=cols) minus task-program stall trials (column `stall`, see
+    task_timing.py), when the table has the flag. Fig 1 uses no cross-trial history, so dropping
+    the rows is enough."""
+    have = pd.read_csv(path, nrows=0).columns
+    use = list(dict.fromkeys(list(cols) + (['stall'] if 'stall' in have else [])))
+    df = pd.read_csv(path, usecols=use)
+    if 'stall' in df.columns:
+        st = df['stall'].astype(bool)
+        print(f"[stall] dropped {int(st.sum()):,} task-program stall trials ({st.mean():.2%})")
+        df = df.loc[~st].drop(columns='stall').reset_index(drop=True)
+    return df
+
+
 def load_trials(cols=FIG1_COLS, verify_scale=True):
-    """Load the cleaned trial dataframe (one row per trial) with only the needed columns."""
-    df = pd.read_csv(TRIALS_PATH, usecols=cols)
+    """Load the cleaned trial dataframe (one row per trial) with only the needed columns.
+    Task-program stall trials are dropped."""
+    df = drop_stall_trials(TRIALS_PATH, cols)
     if verify_scale:
         n_mice = df['mouse'].nunique()
         print(f"[load_trials] {len(df):,} trials, {n_mice} mice, "

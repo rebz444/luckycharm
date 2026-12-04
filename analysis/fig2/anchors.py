@@ -79,7 +79,7 @@ def load_anchor_trials(merge_state=True, verify_scale=True):
     Misses are kept here (some readouts — e.g. hazard censoring — need them); each
     analysis applies its own filter (e.g. filter_trials) as appropriate.
     """
-    df = pd.read_csv(C.TRIALS_PATH, usecols=ANCHOR_TRIAL_COLS)
+    df = C.drop_stall_trials(C.TRIALS_PATH, ANCHOR_TRIAL_COLS)   # history = previous_trial_*
     df['session_trial_num'] = df['session_trial_num'].astype(int)
 
     if merge_state:

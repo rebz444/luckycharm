@@ -104,7 +104,8 @@ def plot_stability(df):
 
 
 def main():
-    trials = C.load_trials(cols=t5.PREDICTORS_PART2_COLS + t6.EXTRA_COLS, verify_scale=False)
+    trials = C.load_trials(cols=t5.PREDICTORS_PART2_COLS + t6.EXTRA_COLS, verify_scale=False,
+                           drop_stall=False)   # build_design shifts: keep every trial
     df, _ = t5.build_design(trials, seq_keys=t6.SEQ_KEYS)
     mice = list(df.groupby('mouse'))
     n_jobs = max(1, (os.cpu_count() or 4) - 2)
